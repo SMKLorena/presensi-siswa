@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aplikasi Presensi Siswa - Cloud Database</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 20px;
+            background-color: #f5f7fa;
+            color: #333;
+        }
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        h1, h2 {
+            text-align: center;
+            color: #2c3e50;
+        }
+        .form-group {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        input[type="text"] {
+            flex: 1;
+            padding: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+        button {
+            padding: 10px 15px;
+            border: none;
+            background-color: #3498db;
+            color: white;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:hover {
+            background-color: #2980b9;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 20px;
+        }
+        th, td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+        th {
+            background-color: #f2f2f2;
+        }
+        .radio-group {
+            display: flex;
+            gap: 10px;
+        }
+        .btn-submit {
+            background-color: #2ecc71;
+            width: 100%;
+            margin-top: 20px;
+            font-size: 16px;
+        }
+        .btn-submit:hover {
+            background-color: #27ae60;
+        }
+        .rekap-section {
+            margin-top: 40px;
+            border-top: 2px solid #eee;
+            padding-top: 20px;
+        }
+        .btn-delete {
+            background-color: #e74c3c;
+            padding: 5px 10px;
+            font-size: 12px;
+        }
+        .btn-delete:hover {
+            background-color: #c0392b;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Presensi Siswa Berbasis Cloud</h1>
+    
+    <div class="form-group">
+        <input type="text" id="namaSiswa" placeholder="Masukkan nama siswa baru...">
+        <button onclick="tambahSiswa()">Tambah Siswa</button>
+    </div>
+
+    <h2>Form Absensi Hari Ini</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>Nama Siswa</th>
+                <th>Status Kehadiran</th>
+            </tr>
+        </thead>
+        <tbody id="tabelPresensi">
+            <tr><td colspan="2" style="text-align:center;">Mengambil data dari database...</td></tr>
+        </tbody>
+    </table>
+    <button class="btn-submit" onclick="simpanPresensi()">Simpan Presensi Hari Ini</button>
+
+    <div class="rekap-section">
+        <h2>Rekap Total Presensi</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Nama Siswa</th>
+                    <th>Hadir</th>
+                    <th>Sakit</th>
+                    <th>Izin</th>
+                    <th>Alpa</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+            <tbody id="tabelRekap">
+                </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-database-compat.js"></script>
+
+<script>
+    // --- KONFIGURASI FIREBASE ---
+    // GANTI dengan konfigurasi milik Anda dari Firebase Console!
+    const firebaseConfig = {
+        apiKey: "AIzaSy...",
+        authDomain: "...",
+        databaseURL: "...",
+        projectId: "...",
+        storageBucket: "...",
+        messagingSenderId: "...",
+        appId: "..."
+    };
+
+    // Inisialisasi Firebase
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    let daftarSiswa = {};
+
+    // --- MENGAMBIL DATA SECARA REALTIME ---
+    // Fungsi ini otomatis berjalan setiap kali ada perubahan data di cloud
+    db.ref('siswa').on('value', (snapshot) => {
+        daftarSiswa = snapshot.val() || {};
+        renderAplikasi();
+    });
+
+    // --- RENDER FORM & REKAP ---
+    function renderAplikasi() {
+        const tabelPresensi = document.getElementById('tabelPresensi');
+        const tabelRekap = document.getElementById('tabelRekap');
+        
+        tabelPresensi.innerHTML = '';
+        tabelRekap.innerHTML = '';
+
+        const keys = Object.keys(daftarSiswa);
+
+        if (keys.length === 0) {
+            tabelPresensi.innerHTML = `<tr><td colspan="2" style="text-align:center;">Belum ada data siswa.</td></tr>`;
+            tabelRekap.innerHTML = `<tr><td colspan="6" style="text-align:center;">Belum ada data.</td></tr>`;
+            return;
+        }
+
+        keys.forEach(id => {
+            const siswa = daftarSiswa[id];
+
+            // Render ke tabel input presensi
+            const trPresensi = document.createElement('tr');
+            trPresensi.innerHTML = `
+                <td>${siswa.nama}</td>
+                <td>
+                    <div class="radio-group">
+                        <label><input type="radio" name="status-${id}" value="hadir" checked> H</label>
+                        <label><input type="radio" name="status-${id}" value="sakit"> S</label>
+                        <label><input type="radio" name="status-${id}" value="izin"> I</label>
+                        <label><input type="radio" name="status-${id}" value="alpa"> A</label>
+                    </div>
+                </td>
+            `;
+            tabelPresensi.appendChild(trPresensi);
+
+            // Render ke tabel rekap total
+            const trRekap = document.createElement('tr');
+            trRekap.innerHTML = `
+                <td><strong>${siswa.nama}</strong></td>
+                <td style="color: green;">${siswa.hadir || 0}</td>
+                <td style="color: blue;">${siswa.sakit || 0}</td>
+                <td style="color: orange;">${siswa.izin || 0}</td>
+                <td style="color: red;">${siswa.alpa || 0}</td>
+                <td><button class="btn-delete" onclick="hapusSiswa('${id}')">Hapus</button></td>
+            `;
+            tabelRekap.appendChild(trRekap);
+        });
+    }
+
+    // --- TAMBAH SISWA BARU KE CLOUD ---
+    function tambahSiswa() {
+        const input = document.getElementById('namaSiswa');
+        const nama = input.value.trim();
+        
+        if (nama === '') {
+            alert('Nama tidak boleh kosong!');
+            return;
+        }
+
+        // Push otomatis menghasilkan ID unik di Firebase
+        db.ref('siswa').push({
+            nama: nama,
+            hadir: 0,
+            sakit: 0,
+            izin: 0,
+            alpa: 0
+        });
+
+        input.value = '';
+    }
+
+    // --- UPDATE REKAP ABSENSI HARI INI KE CLOUD ---
+    function simpanPresensi() {
+        const keys = Object.keys(daftarSiswa);
+        if (keys.length === 0) return alert('Tidak ada siswa untuk diabsen.');
+
+        // Object untuk menampung update data secara massal
+        let updates = {};
+
+        keys.forEach(id => {
+            const pilihan = document.querySelector(`input[name="status-${id}"]:checked`);
+            if (pilihan) {
+                const status = pilihan.value;
+                // Ambil nilai lama, tambah 1
+                const nilaiBaru = (daftarSiswa[id][status] || 0) + 1;
+                
+                updates[`/siswa/${id}/${status}`] = nilaiBaru;
+            }
+        });
+
+        // Kirim update ke Firebase secara bersamaan
+        db.ref().update(updates)
+            .then(() => alert('Presensi hari ini berhasil disimpan ke Cloud!'))
+            .catch(error => alert('Gagal menyimpan data: ' + error.message));
+    }
+
+    // --- HAPUS SISWA DARI DATABASE ---
+    function hapusSiswa(id) {
+        if (confirm('Apakah Anda yakin ingin menghapus siswa ini?')) {
+            db.ref(`siswa/${id}`).remove();
+        }
+    }
+</script>
+
+</body>
+</html>
